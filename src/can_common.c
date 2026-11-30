@@ -496,6 +496,16 @@ static bool can_bus_off_recovery_pending(const struct can_channel *channel)
 // to report even if multiple pass by.
 void CAN_HandleError(USBD_GS_CAN_HandleTypeDef *hcan, can_data_t *channel)
 {
+	/*
+	 * Nothing to report while the channel is stopped: the controller is not
+	 * taking part in the bus, and refreshing the cached ECR/PSR here would
+	 * resurrect the error counters of the previous session right after
+	 * can_drv_disable() cleared them.
+	 */
+	if (!can_is_enabled(channel)) {
+		return;
+	}
+
 	if (can_is_rx_pending(channel)) {
 		return;
 	}

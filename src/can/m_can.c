@@ -161,6 +161,16 @@ static void m_can_set_bittiming(struct can_channel *channel)
 
 void can_drv_enable(struct can_channel *channel)
 {
+	/*
+	 * Start from a known good state. If the previous session ended in
+	 * error-passive / bus-off, the error counters (ECR) still hold their old
+	 * values and the controller would refuse to take part in bus arbitration
+	 * properly. A full stop/re-init cycle is the only way to clear them
+	 * because TEC/REC are read-only.
+	 */
+	HAL_FDCAN_Stop(&channel->channel);
+	HAL_FDCAN_DeInit(&channel->channel);
+
 	m_can_set_bittiming(channel);
 
 	const uint32_t feature = channel->feature;
@@ -193,16 +203,35 @@ void can_drv_enable(struct can_channel *channel)
 
 	HAL_FDCAN_EnableISOMode(&channel->channel);
 
-	/* Configure reception filter to Rx FIFO 0 on both FDCAN instances */
+	/*
+	 * Configure reception filter to Rx FIFO 0 on both FDCAN instances.
+	 *
+	 * A single range filter element covering the whole standard ID space is
+	 * enabled. With .FilterConfig = FDCAN_FILTER_DISABLE no element would be
+	 * active at all, and a FDCAN instance with no enabled filter element
+	 * simply drops every received frame - which is what made the device able
+	 * to transmit but never receive.
+	 */
 	const FDCAN_FilterTypeDef sFilterConfig = {
 		.IdType = FDCAN_STANDARD_ID,
 		.FilterIndex = 0,
 		.FilterType = FDCAN_FILTER_RANGE,
-		.FilterConfig = FDCAN_FILTER_DISABLE,
+		.FilterConfig = FDCAN_FILTER_TO_RXFIFO0,
 		.FilterID1 = 0x000,
 		.FilterID2 = 0x7FF,
 	};
 	HAL_FDCAN_ConfigFilter(&channel->channel, &sFilterConfig);
+
+	/* same for the extended ID space */
+	const FDCAN_FilterTypeDef sFilterConfigExt = {
+		.IdType = FDCAN_EXTENDED_ID,
+		.FilterIndex = 1,
+		.FilterType = FDCAN_FILTER_RANGE,
+		.FilterConfig = FDCAN_FILTER_TO_RXFIFO0,
+		.FilterID1 = 0x00000000,
+		.FilterID2 = 0x1FFFFFFF,
+	};
+	HAL_FDCAN_ConfigFilter(&channel->channel, &sFilterConfigExt);
 
 	/*
 	 * Configure global filter on both FDCAN instances:
@@ -221,11 +250,72 @@ void can_drv_enable(struct can_channel *channel)
 	}
 
 	HAL_FDCAN_Start(&channel->channel);
+
+	/* seed the status cache so GET_STATE is accurate right after start */
+	can_drv_read_reg_status(channel);
 }
 
 void can_drv_disable(struct can_channel *channel)
 {
 	HAL_FDCAN_Stop(&channel->channel);
+
+	/*
+	 * The error counters (ECR: TEC/REC) are read-only and are only cleared by
+	 * a full controller re-initialisation. Merely stopping the peripheral
+	 * leaves them untouched, so a subsequent GS_USB_BREQ_GET_STATE would
+	 * report the counters of the previous session - and a controller that
+	 * ended up error-passive would keep reporting that state even though the
+	 * bus problem is gone.
+	 */
+	HAL_FDCAN_DeInit(&channel->channel);
+
+	channel->reg_status.ecr = 0;
+	channel->reg_status.psr = 0;
+}
+
+/* map a CAN payload length to the FDCAN data length code */
+static uint8_t can_bytes_to_dlc(uint8_t len)
+{
+	switch (len) {
+		case 0:  return FDCAN_DLC_BYTES_0;
+		case 1:  return FDCAN_DLC_BYTES_1;
+		case 2:  return FDCAN_DLC_BYTES_2;
+		case 3:  return FDCAN_DLC_BYTES_3;
+		case 4:  return FDCAN_DLC_BYTES_4;
+		case 5:  return FDCAN_DLC_BYTES_5;
+		case 6:  return FDCAN_DLC_BYTES_6;
+		case 7:  return FDCAN_DLC_BYTES_7;
+		case 8:  return FDCAN_DLC_BYTES_8;
+		case 12: return FDCAN_DLC_BYTES_12;
+		case 16: return FDCAN_DLC_BYTES_16;
+		case 20: return FDCAN_DLC_BYTES_20;
+		case 24: return FDCAN_DLC_BYTES_24;
+		case 32: return FDCAN_DLC_BYTES_32;
+		case 48: return FDCAN_DLC_BYTES_48;
+		case 64: return FDCAN_DLC_BYTES_64;
+		default: break;
+	}
+
+	/* round down to the next representable length for anything else */
+	if (len > 48) return FDCAN_DLC_BYTES_64;
+	if (len > 32) return FDCAN_DLC_BYTES_48;
+	if (len > 24) return FDCAN_DLC_BYTES_32;
+	if (len > 20) return FDCAN_DLC_BYTES_24;
+	if (len > 16) return FDCAN_DLC_BYTES_20;
+	if (len > 12) return FDCAN_DLC_BYTES_16;
+	if (len > 8)  return FDCAN_DLC_BYTES_12;
+
+	return FDCAN_DLC_BYTES_8;
+}
+
+/* map the FDCAN data length code back to a payload length */
+static uint8_t can_dlc_to_bytes(uint8_t dlc)
+{
+	static const uint8_t table[16] = {
+		0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64
+	};
+
+	return table[dlc & 0x0f];
 }
 
 bool can_receive(struct can_channel *channel, struct gs_host_frame *rx_frame)
@@ -249,7 +339,8 @@ bool can_receive(struct can_channel *channel, struct gs_host_frame *rx_frame)
 		rx_frame->can_id |= CAN_RTR_FLAG;
 	}
 
-	rx_frame->can_dlc = RxHeader.DataLength & 0x0f;
+	/* gs_usb carries the payload length in bytes, the FDCAN header a DLC code */
+	rx_frame->can_dlc = can_dlc_to_bytes(RxHeader.DataLength);
 
 	if (RxHeader.FDFormat == FDCAN_FD_CAN) {
 		rx_frame->canfd_ts->timestamp_us = timestamp_us;
@@ -277,8 +368,14 @@ bool can_is_rx_pending(struct can_channel *channel)
 
 bool can_send(struct can_channel *channel, struct gs_host_frame *frame)
 {
+	/*
+	 * frame->can_dlc holds the payload length in bytes (gs_usb convention),
+	 * while the FDCAN header expects a data length code. Passing the byte
+	 * count through unchanged made the controller announce a wrong DLC and
+	 * truncated frames above 8 bytes.
+	 */
 	FDCAN_TxHeaderTypeDef TxHeader = {
-		.DataLength = frame->can_dlc,
+		.DataLength = can_bytes_to_dlc(frame->can_dlc),
 		.TxEventFifoControl = FDCAN_NO_TX_EVENTS,
 	};
 
