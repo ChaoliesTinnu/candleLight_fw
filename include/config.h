@@ -428,7 +428,15 @@ THE SOFTWARE.
 	#define USBD_MANUFACTURER_STRING "budgetcan"
 	#define DFU_INTERFACE_STRING_FS	 "budgetcan firmware upgrade interface"
 
-	#define TIM2_CLOCK_SPEED		 64000000
+	/*
+	 * 12 MHz crystal on the board. PLL: VCO = 12/3*60 = 240 MHz,
+	 * PLLQ = /5 -> 48 MHz USB, PLLR = /6 -> 40 MHz SYSCLK.
+	 * SYSCLK doubles as PCLK1, which is the FDCAN kernel clock, so
+	 * CAN_CLOCK_SPEED and TIM2_CLOCK_SPEED (TIM2 runs off PCLK1) follow it.
+	 */
+	#define CONFIG_HSE_OSC_SPEED	 12000000
+
+	#define TIM2_CLOCK_SPEED		 40000000
 
 	#define CAN_INTERFACE			 FDCAN1
 	#define CAN_INTERFACE2			 FDCAN2
