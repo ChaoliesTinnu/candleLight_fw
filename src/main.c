@@ -83,36 +83,8 @@ int main(void)
 		can_disable(&hGS_CAN, channel);
 	}
 
-	/*
-	 * Force a USB disconnect pulse before enumerating.
-	 *
-	 * If the board fits an external pull-up on D+ (or the host fails to see
-	 * the short gap a reset produces), the host keeps seeing a connected
-	 * device across an MCU reset and therefore never re-enumerates: it goes on
-	 * addressing the device at the USB address it handed out earlier, while the
-	 * controller has been reset back to address 0. Every control transfer then
-	 * fails with ERROR_GEN_FAILURE until the cable is physically unplugged.
-	 *
-	 * Driving both data lines low makes the disconnect visible regardless of
-	 * any external pull-up, so enumeration restarts from scratch.
-	 */
-	{
-		GPIO_InitTypeDef gpio = {
-			.Pin = GPIO_PIN_11 | GPIO_PIN_12,	/* USB_DM / USB_DP */
-			.Mode = GPIO_MODE_OUTPUT_PP,
-			.Pull = GPIO_NOPULL,
-			.Speed = GPIO_SPEED_FREQ_LOW,
-		};
-
-		__HAL_RCC_GPIOA_CLK_ENABLE();
-		HAL_GPIO_WritePin(GPIOA, gpio.Pin, GPIO_PIN_RESET);
-		HAL_GPIO_Init(GPIOA, &gpio);
-		HAL_Delay(200);
-
-		/* hand the pins back to the USB peripheral */
-		gpio.Mode = GPIO_MODE_ANALOG;
-		HAL_GPIO_Init(GPIOA, &gpio);
-	}
+	/* see gpio_usb_disconnect_pulse() for why this is needed */
+	gpio_usb_disconnect_pulse();
 
 	USBD_Init(&hUSB, (USBD_DescriptorsTypeDef *)&FS_Desc, DEVICE_FS);
 	USBD_RegisterClass(&hUSB, &USBD_GS_CAN);

@@ -429,20 +429,60 @@ THE SOFTWARE.
 	#define DFU_INTERFACE_STRING_FS	 "budgetcan firmware upgrade interface"
 
 	/*
-	 * 12 MHz crystal on the board. PLL: VCO = 12/3*60 = 240 MHz,
-	 * PLLQ = /5 -> 48 MHz USB, PLLR = /6 -> 40 MHz SYSCLK.
-	 * SYSCLK doubles as PCLK1, which is the FDCAN kernel clock, so
-	 * CAN_CLOCK_SPEED and TIM2_CLOCK_SPEED (TIM2 runs off PCLK1) follow it.
+	 * ---- 编译期开关：时钟源 ----
+	 *
+	 * device_g0.c 里本来就有 #if defined(CONFIG_HSE_OSC_SPEED) / #else 两条
+	 * 独立分支，所以这个宏本身就是开关：
+	 *
+	 *   定义  -> 走板上 12 MHz 晶振
+	 *   注释  -> 走内部 HSI
+	 *
+	 * 两者都能得到 40 MHz 的 FDCAN 内核时钟，差别在精度与来源：
+	 *
+	 *   HSE  12 MHz 晶振（+/-20~50 ppm）
+	 *        VCO = 12/3*60 = 240 MHz
+	 *        PLLQ = /5 -> 48 MHz USB
+	 *        PLLR = /6 -> 40 MHz SYSCLK = PCLK1 = FDCAN 内核时钟
+	 *        12 MHz 基准无法从一个 PLLQ 同时得到 48 MHz 和 40 MHz，
+	 *        因此 USB 独占 PLLQ，CAN 改走 PCLK1。
+	 *
+	 *   HSI（不定义）
+	 *        VCO = 16/1*20 = 320 MHz
+	 *        PLLQ = /8 -> 40 MHz FDCAN
+	 *        PLLR = /5 -> 64 MHz SYSCLK = PCLK1
+	 *        USB 由 HSI48 直接供给，并用 CRS 以 USB SOF 为基准校准。
 	 */
 	#define CONFIG_HSE_OSC_SPEED	 12000000
 
-	#define TIM2_CLOCK_SPEED		 40000000
+	/*
+	 * SYSCLK 随 PLLR 而变，TIM2 挂在 PCLK1 上，分频值必须跟着走，
+	 * 否则所有硬件时间戳都会偏。
+	 */
+	#ifdef CONFIG_HSE_OSC_SPEED
+		#define TIM2_CLOCK_SPEED		 40000000	/* 240/6 */
+	#else
+		#define TIM2_CLOCK_SPEED		 64000000	/* 320/5 */
+	#endif
 
 	#define CAN_INTERFACE			 FDCAN1
 	#define CAN_INTERFACE2			 FDCAN2
 	#define CAN_CLOCK_SPEED			 40000000
 	#define NUM_CAN_CHANNEL			 2
 	#define CONFIG_CANFD			 1
+
+	/*
+	 * ---- 编译期开关：D+ 外部上拉 ----
+	 *
+	 * 定义 CONFIG_USB_EXTERNAL_PULLUP 表示板上 D+ 有外部 1.5 kOhm 上拉。
+	 *
+	 * 有外部上拉时，MCU 复位后上拉立即生效，主机会认为设备始终在线而不再
+	 * 重新枚举，继续用旧地址寻址已经复位到地址 0 的控制器，所有控制传输
+	 * 都返回 ERROR_GEN_FAILURE，只能物理拔线恢复。因此启动时需要主动拉低
+	 * D+/D- 制造一次断开（见 main.c）。
+	 *
+	 * 去掉该电阻后由 MCU 内部上拉（DPPU）负责，复位时天然断开，无需脉冲。
+	 */
+	/* #define CONFIG_USB_EXTERNAL_PULLUP 1 */
 
 	/*
 	 * The production board uses CA-IS2062A isolated transceivers which have no

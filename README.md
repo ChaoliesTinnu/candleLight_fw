@@ -1,5 +1,7 @@
 # fork
 为stm32g0b1提供支持
+- `CONFIG_HSE_OSC_SPEED` change HSI/HSE(12M)
+- `CONFIG_USB_EXTERNAL_PULLUP` use extend pull up
 
 # candleLight_gsusb
 [![Build](https://github.com/candle-usb/candleLight_fw/actions/workflows/ci.yml/badge.svg)](https://github.com/candle-usb/candleLight_fw/actions)

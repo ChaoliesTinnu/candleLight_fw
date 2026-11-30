@@ -32,6 +32,15 @@ THE SOFTWARE.
 
 void gpio_init(void);
 
+/*
+ * Drive D+/D- low for a moment so the host sees a disconnect before the
+ * controller enumerates. Only does anything when CONFIG_USB_EXTERNAL_PULLUP is
+ * set; otherwise it is a no-op (see the definition for why).
+ *
+ * Must be called after gpio_init() and before USBD_Init().
+ */
+void gpio_usb_disconnect_pulse(void);
+
 /* macro to define init (i.e. reset) state of a pin */
 #define GPIO_INIT_STATE(active_high) (((active_high) == 1) ? GPIO_PIN_RESET : GPIO_PIN_SET)
 

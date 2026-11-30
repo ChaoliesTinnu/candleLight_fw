@@ -180,3 +180,37 @@ void gpio_init(void)
 
 	gpio_init_term();
 }
+
+/*
+ * Force a USB disconnect pulse before enumerating.
+ *
+ * Only needed when the board fits its own pull-up on D+: that resistor keeps the
+ * host seeing a connected device across an MCU reset, so it never re-enumerates
+ * and goes on addressing the device at the USB address it handed out earlier,
+ * while the controller has been reset back to address 0. Every control transfer
+ * then fails with ERROR_GEN_FAILURE until the cable is physically unplugged.
+ *
+ * Without the external resistor the MCU's own D+ pull-up (DPPU) is dropped by the
+ * reset, the host already sees a disconnect, and this pulse is pointless - hence
+ * the whole body is compiled out.
+ */
+void gpio_usb_disconnect_pulse(void)
+{
+#if defined(CONFIG_USB_EXTERNAL_PULLUP)
+	GPIO_InitTypeDef GPIO_InitStruct = {
+		.Pin = GPIO_PIN_11 | GPIO_PIN_12,	/* USB_DM / USB_DP */
+		.Mode = GPIO_MODE_OUTPUT_PP,
+		.Pull = GPIO_NOPULL,
+		.Speed = GPIO_SPEED_FREQ_LOW,
+	};
+
+	__HAL_RCC_GPIOA_CLK_ENABLE();
+	HAL_GPIO_WritePin(GPIOA, GPIO_InitStruct.Pin, GPIO_PIN_RESET);
+	HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+	HAL_Delay(200);
+
+	/* hand the pins back to the USB peripheral */
+	GPIO_InitStruct.Mode = GPIO_MODE_ANALOG;
+	HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+#endif
+}
