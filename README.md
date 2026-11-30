@@ -1,3 +1,6 @@
+# fork
+为stm32g0b1提供支持
+
 # candleLight_gsusb
 [![Build](https://github.com/candle-usb/candleLight_fw/actions/workflows/ci.yml/badge.svg)](https://github.com/candle-usb/candleLight_fw/actions)
 
@@ -25,11 +28,6 @@ This implements the interface of the mainline linux gs_usb kernel module and
 works out-of-the-box with linux distros packaging this module, e.g. Ubuntu.
 
 ## Limitations
-
-STM32G0B1-based devices are not yet supported by the mainline
-firmware. Support for these devices is discussed in
-https://github.com/candle-usb/candleLight_fw/pull/139 and
-https://github.com/candle-usb/candleLight_fw/pull/176.
 
 STM32G431-based devices (e.g. CANable-MKS 2.0) are not supported by this project yet.
 

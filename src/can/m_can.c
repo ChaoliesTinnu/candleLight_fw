@@ -27,6 +27,7 @@
 #include "board.h"
 #include "can_common.h"
 #include "can_drv.h"
+#include "device.h"
 #include "timer.h"
 
 #define M_CAN_PSR_ACT_SYNC		  0
@@ -116,6 +117,8 @@ const struct gs_device_tdc_const CAN_tdc_const = {
 
 void can_init(struct can_channel *channel, const struct board_channel_config *config)
 {
+	device_can_init(channel, config);
+
 	channel->channel.Instance = config->interface;
 	channel->channel.Init.ClockDivider = FDCAN_CLOCK_DIV1;
 	channel->channel.Init.FrameFormat = FDCAN_FRAME_FD_BRS;

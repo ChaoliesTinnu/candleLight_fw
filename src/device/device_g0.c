@@ -24,9 +24,36 @@
  *
  */
 
+#include "board.h"
 #include "can.h"
 #include "device.h"
 #include "hal_include.h"
+
+void device_can_init(can_data_t __maybe_unused *channel,
+					 const struct board_channel_config *channel_config)
+{
+	RCC_PeriphCLKInitTypeDef PeriphClkInit = {
+		.PeriphClockSelection = RCC_PERIPHCLK_FDCAN,
+		.FdcanClockSelection = RCC_FDCANCLKSOURCE_PLL,
+	};
+	HAL_RCCEx_PeriphCLKConfig(&PeriphClkInit);
+	__HAL_RCC_FDCAN_CLK_ENABLE();
+	__HAL_RCC_GPIOB_CLK_ENABLE();
+
+	GPIO_InitTypeDef itd = {
+		.Mode = GPIO_MODE_AF_PP,
+		.Pull = GPIO_NOPULL,
+		.Speed = GPIO_SPEED_FREQ_LOW,
+	};
+	if (channel_config->interface == FDCAN1) {
+		itd.Pin = GPIO_PIN_8 | GPIO_PIN_9;   /* FDCAN1_RX=PB8, FDCAN1_TX=PB9 */
+		itd.Alternate = GPIO_AF3_FDCAN1;
+	} else {
+		itd.Pin = GPIO_PIN_5 | GPIO_PIN_6;   /* FDCAN2_RX=PB5, FDCAN2_TX=PB6 */
+		itd.Alternate = GPIO_AF3_FDCAN2;
+	}
+	HAL_GPIO_Init(GPIOB, &itd);
+}
 
 void device_sysclock_config(void) {
 	__HAL_RCC_SYSCFG_CLK_ENABLE();
