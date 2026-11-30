@@ -216,6 +216,7 @@ set(
 	include/host_frame.h
 	include/led.h src/led.c
 	include/timer.h src/timer.c
+	include/user_id.h src/user_id.c
 	include/util.h src/util.c
 
 	src/interrupts.c

@@ -44,6 +44,7 @@
 #include "usbd_dfu.h"
 #include "usbd_gs_can.h"
 #include "usbd_ioreq.h"
+#include "user_id.h"
 #include "util.h"
 
 static volatile bool is_usb_suspend_cb;
@@ -360,7 +361,8 @@ static uint8_t USBD_GS_CAN_Config_Request(USBD_HandleTypeDef *pdev, USBD_SetupRe
 
 	/*
 	 * For all "per device" USB control messages
-	 * (GS_USB_BREQ_HOST_FORMAT and GS_USB_BREQ_DEVICE_CONFIG) the
+	 * (GS_USB_BREQ_HOST_FORMAT, GS_USB_BREQ_DEVICE_CONFIG,
+	 * GS_USB_BREQ_GET_USER_ID and GS_USB_BREQ_SET_USER_ID) the
 	 * Linux gs_usb driver uses a req->wValue = 1.
 	 *
 	 * All other control messages are "per channel" and specify the
@@ -369,7 +371,9 @@ static uint8_t USBD_GS_CAN_Config_Request(USBD_HandleTypeDef *pdev, USBD_SetupRe
 	 *
 	 */
 	if (!(req->bRequest == GS_USB_BREQ_HOST_FORMAT ||
-		  req->bRequest == GS_USB_BREQ_DEVICE_CONFIG)) {
+		  req->bRequest == GS_USB_BREQ_DEVICE_CONFIG ||
+		  req->bRequest == GS_USB_BREQ_GET_USER_ID ||
+		  req->bRequest == GS_USB_BREQ_SET_USER_ID)) {
 		channel = USBD_GS_CAN_GetChannel(hcan, req->wValue);
 		if (!channel) {
 			goto out_fail;
@@ -421,6 +425,14 @@ static uint8_t USBD_GS_CAN_Config_Request(USBD_HandleTypeDef *pdev, USBD_SetupRe
 		case GS_USB_BREQ_DEVICE_CONFIG:
 			src = &USBD_GS_CAN_dconf;
 			len = sizeof(USBD_GS_CAN_dconf);
+			break;
+		case GS_USB_BREQ_GET_USER_ID:
+			ep0->user_id = user_id_get();
+			src = &ep0->user_id;
+			len = sizeof(ep0->user_id);
+			break;
+		case GS_USB_BREQ_SET_USER_ID:
+			len = sizeof(ep0->user_id);
 			break;
 		case GS_USB_BREQ_TIMESTAMP:
 			src = &hcan->sof_timestamp_us;
@@ -484,6 +496,7 @@ static uint8_t USBD_GS_CAN_Config_Request(USBD_HandleTypeDef *pdev, USBD_SetupRe
 		case GS_USB_BREQ_BITTIMING:
 		case GS_USB_BREQ_MODE:
 		case GS_USB_BREQ_IDENTIFY:
+		case GS_USB_BREQ_SET_USER_ID:
 		case GS_USB_BREQ_DATA_BITTIMING:
 		case GS_USB_BREQ_SET_TERMINATION:
 		case GS_USB_BREQ_SET_FILTER:
@@ -500,6 +513,7 @@ static uint8_t USBD_GS_CAN_Config_Request(USBD_HandleTypeDef *pdev, USBD_SetupRe
 		// Device -> Host
 		case GS_USB_BREQ_BT_CONST:
 		case GS_USB_BREQ_DEVICE_CONFIG:
+		case GS_USB_BREQ_GET_USER_ID:
 		case GS_USB_BREQ_TIMESTAMP:
 		case GS_USB_BREQ_BT_CONST_EXT:
 		case GS_USB_BREQ_GET_TERMINATION:
@@ -575,13 +589,15 @@ static uint8_t USBD_GS_CAN_EP0_RxReady(USBD_HandleTypeDef *pdev) {
 	const union ep0 *ep0 = &hcan->ep0;
 
 	/*
-	 * The control messages GS_USB_BREQ_HOST_FORMAT and
-	 * GS_USB_BREQ_DEVICE_CONFIG are per device, all others are per
-	 * channel. The validity of req->wValue has been checked in
+	 * The control messages GS_USB_BREQ_HOST_FORMAT, GS_USB_BREQ_DEVICE_CONFIG,
+	 * GS_USB_BREQ_GET_USER_ID and GS_USB_BREQ_SET_USER_ID are per device, all
+	 * others are per channel. The validity of req->wValue has been checked in
 	 * USBD_GS_CAN_Config_Request() already.
 	 */
 	if (!(req->bRequest == GS_USB_BREQ_HOST_FORMAT ||
-		  req->bRequest == GS_USB_BREQ_DEVICE_CONFIG))
+		  req->bRequest == GS_USB_BREQ_DEVICE_CONFIG ||
+		  req->bRequest == GS_USB_BREQ_GET_USER_ID ||
+		  req->bRequest == GS_USB_BREQ_SET_USER_ID))
 		channel = USBD_GS_CAN_GetChannel(hcan, req->wValue);
 
 	if (!IS_ENABLED(CONFIG_CANFD)) {
@@ -652,6 +668,10 @@ static uint8_t USBD_GS_CAN_EP0_RxReady(USBD_HandleTypeDef *pdev) {
 			}
 			break;
 		}
+		case GS_USB_BREQ_SET_USER_ID:
+			if (user_id_set(ep0->user_id))
+				goto out_fail;
+			break;
 		case GS_USB_BREQ_DATA_BITTIMING: {
 			const struct gs_device_bittiming *timing = &ep0->bittiming;
 

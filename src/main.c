@@ -41,6 +41,7 @@
 #include "usbd_def.h"
 #include "usbd_desc.h"
 #include "usbd_gs_can.h"
+#include "user_id.h"
 
 void initialise_monitor_handles(void);
 
@@ -57,6 +58,7 @@ int main(void)
 
 	gpio_init();
 	timer_init();
+	user_id_init();
 
 	INIT_LIST_HEAD(&hGS_CAN.list_frame_pool);
 	INIT_LIST_HEAD(&hGS_CAN.list_to_host);
@@ -92,6 +94,9 @@ int main(void)
 		HAL_Delay(50);
 		HAL_GPIO_TogglePin(LEDTX_GPIO_Port, LEDTX_Pin);
 	}
+
+	/* show the persistent user id on the LED (blink user_id times) */
+	user_id_led_show(&hGS_CAN.channels[0].leds);
 
 	while (1) {
 		for (unsigned int i = 0; i < ARRAY_SIZE(hGS_CAN.channels); i++) {
