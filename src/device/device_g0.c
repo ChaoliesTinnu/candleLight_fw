@@ -49,7 +49,7 @@ void device_can_init(can_data_t __maybe_unused *channel,
 		itd.Pin = GPIO_PIN_8 | GPIO_PIN_9;   /* FDCAN1_RX=PB8, FDCAN1_TX=PB9 */
 		itd.Alternate = GPIO_AF3_FDCAN1;
 	} else {
-		itd.Pin = GPIO_PIN_5 | GPIO_PIN_6;   /* FDCAN2_RX=PB5, FDCAN2_TX=PB6 */
+		itd.Pin = GPIO_PIN_0 | GPIO_PIN_1;   /* FDCAN2_RX=PB0, FDCAN2_TX=PB1 */
 		itd.Alternate = GPIO_AF3_FDCAN2;
 	}
 	HAL_GPIO_Init(GPIOB, &itd);

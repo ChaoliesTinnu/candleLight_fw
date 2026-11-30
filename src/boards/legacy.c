@@ -55,17 +55,24 @@ static void __maybe_unused legacy_phy_power_set(can_data_t __maybe_unused *chann
 	}
 }
 
+#ifdef CONFIG_TERMINATION
 static void __maybe_unused legacy_termination_set(can_data_t __maybe_unused *channel,
 												  enum gs_can_termination_state state)
 {
 	HAL_GPIO_WritePin(TERM_GPIO_Port, TERM_Pin, state ?
 					  !GPIO_INIT_STATE(TERM_Active_High) : GPIO_INIT_STATE(TERM_Active_High));
 }
+#endif
 
 const struct board_config config = {
 	.channel[0] = {
 		.interface = CAN_INTERFACE,
 	},
+#if NUM_CAN_CHANNEL > 1
+	.channel[1] = {
+		.interface = CAN_INTERFACE2,
+	},
+#endif
 	SET_PHY_POWER_FN(legacy_phy_power_set)
 	SET_TERMINATION_FN(legacy_termination_set)
 };

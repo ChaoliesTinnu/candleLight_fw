@@ -118,6 +118,28 @@ void gpio_init(void)
 	HAL_GPIO_Init(LEDTX_GPIO_Port, &GPIO_InitStruct);
 #endif
 
+#ifdef USER_ID_LED0_Pin
+	/* station id indicator: three LEDs showing the id in binary */
+	GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+	GPIO_InitStruct.Pull = GPIO_NOPULL;
+	GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+
+	HAL_GPIO_WritePin(USER_ID_LED0_GPIO_Port, USER_ID_LED0_Pin,
+					  GPIO_INIT_STATE(USER_ID_LED_Active_High));
+	GPIO_InitStruct.Pin = USER_ID_LED0_Pin;
+	HAL_GPIO_Init(USER_ID_LED0_GPIO_Port, &GPIO_InitStruct);
+
+	HAL_GPIO_WritePin(USER_ID_LED1_GPIO_Port, USER_ID_LED1_Pin,
+					  GPIO_INIT_STATE(USER_ID_LED_Active_High));
+	GPIO_InitStruct.Pin = USER_ID_LED1_Pin;
+	HAL_GPIO_Init(USER_ID_LED1_GPIO_Port, &GPIO_InitStruct);
+
+	HAL_GPIO_WritePin(USER_ID_LED2_GPIO_Port, USER_ID_LED2_Pin,
+					  GPIO_INIT_STATE(USER_ID_LED_Active_High));
+	GPIO_InitStruct.Pin = USER_ID_LED2_Pin;
+	HAL_GPIO_Init(USER_ID_LED2_GPIO_Port, &GPIO_InitStruct);
+#endif
+
 	if (IS_ENABLED(CONFIG_PHY_STANDBY)) {
 		HAL_GPIO_WritePin(nCANSTBY_Port, nCANSTBY_Pin, GPIO_INIT_STATE(nCANSTBY_Active_High));
 		GPIO_InitStruct.Pin = nCANSTBY_Pin;

@@ -25,6 +25,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "config.h"
 #include "hal_include.h"
 #include "led.h"
 #include "user_id.h"
@@ -121,55 +122,43 @@ out_restore_irq:
 }
 
 /*
- * Blink the LED user_id times (short blinks) at startup, then leave the LED
- * off. user_id == 0 is shown as a single long blink.
+ * Show the station id on three LEDs in binary (id & 7), which lets a user map
+ * a canX interface to a physical adapter without counting blinks.
  *
- * This uses HAL_Delay directly (not the LED sequence engine) so the blink
- * count is reliable and independent of the main-loop LED update timing.
+ * PA5/PA6/PA7 carry bits 0/1/2. The pattern is held for a moment so it can be
+ * read, then the LEDs are released back to the normal activity indication.
  */
-#define USER_ID_LED_MAX_BLINKS 16
-#define USER_ID_LED_ON_MS      200
-#define USER_ID_LED_OFF_MS     200
-#define USER_ID_LED_PAUSE_MS   1000
+#define USER_ID_LED_HOLD_MS 1500
 
-static void user_id_led_set(led_data_t *leds, bool on)
+struct user_id_led {
+	GPIO_TypeDef *port;
+	uint16_t pin;
+};
+
+static const struct user_id_led user_id_leds[3] = {
+	{ USER_ID_LED0_GPIO_Port, USER_ID_LED0_Pin },
+	{ USER_ID_LED1_GPIO_Port, USER_ID_LED1_Pin },
+	{ USER_ID_LED2_GPIO_Port, USER_ID_LED2_Pin },
+};
+
+static void user_id_led_write(unsigned bit, bool on)
 {
-	led_state_t *led = &leds->led_state[LED_RX];
-	bool level = led->is_active_high ? on : !on;
+	const struct user_id_led *led = &user_id_leds[bit];
+	const bool level = USER_ID_LED_Active_High ? on : !on;
 
-	HAL_GPIO_WritePin((GPIO_TypeDef *)led->port, led->pin,
+	HAL_GPIO_WritePin(led->port, led->pin,
 					  level ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
 
 void user_id_led_show(led_data_t *leds)
 {
-	uint32_t n = user_id;
-	uint32_t i;
+	(void)leds;
 
-	led_set_mode(leds, LED_MODE_OFF);
+	const uint32_t pattern = user_id & 0x7u;
+	unsigned i;
 
-	if (n == 0) {
-		/* single long blink */
-		user_id_led_set(leds, true);
-		HAL_Delay(500);
-		user_id_led_set(leds, false);
-		HAL_Delay(USER_ID_LED_PAUSE_MS);
-	} else {
-		if (n > USER_ID_LED_MAX_BLINKS)
-			n = USER_ID_LED_MAX_BLINKS;
-
-		for (i = 0; i < n; i++) {
-			user_id_led_set(leds, true);
-			HAL_Delay(USER_ID_LED_ON_MS);
-			user_id_led_set(leds, false);
-			HAL_Delay(USER_ID_LED_OFF_MS);
-		}
-		HAL_Delay(USER_ID_LED_PAUSE_MS);
-	}
-
-	/* leave the LED off after showing the id */
-	user_id_led_set(leds, false);
-	led_set_mode(leds, LED_MODE_OFF);
+	for (i = 0; i < 3; i++)
+		user_id_led_write(i, (pattern >> i) & 1u);
 }
 
 #else /* !STM32G0 */
