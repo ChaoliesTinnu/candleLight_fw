@@ -1,0 +1,12 @@
+# Shell scripts must keep LF line endings even though this repo is edited on
+# Windows with core.autocrlf=true. A CRLF shebang makes the kernel/host look for
+# an interpreter named "/usr/bin/env\r", so the script fails with
+# "bad interpreter" instead of running.
+*.sh text eol=lf
+
+# Git hooks and any other POSIX scripts, should they appear later.
+*.bash text eol=lf
+
+# Windows batch files need CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
