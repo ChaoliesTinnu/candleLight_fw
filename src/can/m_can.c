@@ -273,51 +273,6 @@ void can_drv_disable(struct can_channel *channel)
 	channel->reg_status.psr = 0;
 }
 
-/* map a CAN payload length to the FDCAN data length code */
-static uint8_t can_bytes_to_dlc(uint8_t len)
-{
-	switch (len) {
-		case 0:  return FDCAN_DLC_BYTES_0;
-		case 1:  return FDCAN_DLC_BYTES_1;
-		case 2:  return FDCAN_DLC_BYTES_2;
-		case 3:  return FDCAN_DLC_BYTES_3;
-		case 4:  return FDCAN_DLC_BYTES_4;
-		case 5:  return FDCAN_DLC_BYTES_5;
-		case 6:  return FDCAN_DLC_BYTES_6;
-		case 7:  return FDCAN_DLC_BYTES_7;
-		case 8:  return FDCAN_DLC_BYTES_8;
-		case 12: return FDCAN_DLC_BYTES_12;
-		case 16: return FDCAN_DLC_BYTES_16;
-		case 20: return FDCAN_DLC_BYTES_20;
-		case 24: return FDCAN_DLC_BYTES_24;
-		case 32: return FDCAN_DLC_BYTES_32;
-		case 48: return FDCAN_DLC_BYTES_48;
-		case 64: return FDCAN_DLC_BYTES_64;
-		default: break;
-	}
-
-	/* round down to the next representable length for anything else */
-	if (len > 48) return FDCAN_DLC_BYTES_64;
-	if (len > 32) return FDCAN_DLC_BYTES_48;
-	if (len > 24) return FDCAN_DLC_BYTES_32;
-	if (len > 20) return FDCAN_DLC_BYTES_24;
-	if (len > 16) return FDCAN_DLC_BYTES_20;
-	if (len > 12) return FDCAN_DLC_BYTES_16;
-	if (len > 8)  return FDCAN_DLC_BYTES_12;
-
-	return FDCAN_DLC_BYTES_8;
-}
-
-/* map the FDCAN data length code back to a payload length */
-static uint8_t can_dlc_to_bytes(uint8_t dlc)
-{
-	static const uint8_t table[16] = {
-		0, 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 20, 24, 32, 48, 64
-	};
-
-	return table[dlc & 0x0f];
-}
-
 bool can_receive(struct can_channel *channel, struct gs_host_frame *rx_frame)
 {
 	FDCAN_RxHeaderTypeDef RxHeader;
@@ -339,8 +294,8 @@ bool can_receive(struct can_channel *channel, struct gs_host_frame *rx_frame)
 		rx_frame->can_id |= CAN_RTR_FLAG;
 	}
 
-	/* gs_usb carries the payload length in bytes, the FDCAN header a DLC code */
-	rx_frame->can_dlc = can_dlc_to_bytes(RxHeader.DataLength);
+	/* gs_usb and the FDCAN header both use the data length code */
+	rx_frame->can_dlc = RxHeader.DataLength & 0x0f;
 
 	if (RxHeader.FDFormat == FDCAN_FD_CAN) {
 		rx_frame->canfd_ts->timestamp_us = timestamp_us;
@@ -369,13 +324,11 @@ bool can_is_rx_pending(struct can_channel *channel)
 bool can_send(struct can_channel *channel, struct gs_host_frame *frame)
 {
 	/*
-	 * frame->can_dlc holds the payload length in bytes (gs_usb convention),
-	 * while the FDCAN header expects a data length code. Passing the byte
-	 * count through unchanged made the controller announce a wrong DLC and
-	 * truncated frames above 8 bytes.
+	 * gs_usb and the FDCAN header both use the data length code, so the
+	 * value passes through unchanged.
 	 */
 	FDCAN_TxHeaderTypeDef TxHeader = {
-		.DataLength = can_bytes_to_dlc(frame->can_dlc),
+		.DataLength = frame->can_dlc & 0x0f,
 		.TxEventFifoControl = FDCAN_NO_TX_EVENTS,
 	};
 
