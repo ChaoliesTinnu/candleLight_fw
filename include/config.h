@@ -497,7 +497,8 @@ THE SOFTWARE.
 	#define USER_ID_LED1_Pin		 GPIO_PIN_6
 	#define USER_ID_LED2_GPIO_Port	 GPIOA
 	#define USER_ID_LED2_Pin		 GPIO_PIN_7
-	#define USER_ID_LED_Active_High	 1
+	/* 低电平点亮（LED 阳极接 VCC，阴极经限流电阻接 GPIO） */
+	#define USER_ID_LED_Active_High	 0
 
 	/* CAN activity LEDs */
 	#define LEDRX_GPIO_Port			 GPIOB

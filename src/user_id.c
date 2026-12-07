@@ -115,6 +115,12 @@ int user_id_set(uint32_t new_id)
 
 	HAL_FLASH_Lock();
 	user_id = new_id;
+	/*
+	 * Refresh the indicator right away. The LEDs are otherwise written only
+	 * once at boot, so a station id set at runtime would not become visible
+	 * until the next power cycle.
+	 */
+	user_id_led_show(NULL);
 
 out_restore_irq:
 	restore_irq(was_irq_enabled);
@@ -125,11 +131,11 @@ out_restore_irq:
  * Show the station id on three LEDs in binary (id & 7), which lets a user map
  * a canX interface to a physical adapter without counting blinks.
  *
- * PA5/PA6/PA7 carry bits 0/1/2. The pattern is held for a moment so it can be
- * read, then the LEDs are released back to the normal activity indication.
+ * PA5/PA6/PA7 carry bits 0/1/2. The pattern stays on the LEDs until it is
+ * written again, i.e. it is not released back to the activity indication.
+ * These pins are separate from the RX/TX activity LEDs, so both can be shown
+ * at the same time.
  */
-#define USER_ID_LED_HOLD_MS 1500
-
 struct user_id_led {
 	GPIO_TypeDef *port;
 	uint16_t pin;

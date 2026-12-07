@@ -7,6 +7,10 @@
 # Git hooks and any other POSIX scripts, should they appear later.
 *.bash text eol=lf
 
+# Python scripts carry a shebang and are executed on the target Linux board,
+# so they need the same LF treatment as the shell scripts above.
+*.py text eol=lf
+
 # Windows batch files need CRLF.
 *.bat text eol=crlf
 *.cmd text eol=crlf
